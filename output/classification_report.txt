@@ -1,0 +1,13 @@
+Test Accuracy: 95.10%
+
+              precision    recall  f1-score   support
+
+     battery     0.9190    0.9650    0.9415       200
+  biological     0.9900    0.9900    0.9900       200
+   cardboard     0.9524    0.9000    0.9254       200
+       metal     0.9550    0.9550    0.9550       200
+       paper     0.9403    0.9450    0.9426       200
+
+    accuracy                         0.9510      1000
+   macro avg     0.9513    0.9510    0.9509      1000
+weighted avg     0.9513    0.9510    0.9509      1000
