@@ -227,7 +227,9 @@ def build_model(num_classes: int, cfg: dict) -> Model:
     """
     base = MobileNetV2(
         input_shape = INPUT_SHAPE,
-        alpha       = 1.0,          # width multiplier (Edge Impulse uses 1.0)
+        alpha       = 0.35,         # width multiplier — Edge Impulse default for 96x96
+                                    # (alpha=1.0 produces ~2.5MB, far too large for ESP32)
+                                    # alpha=0.35 produces ~300KB, fits ESP32 flash
         include_top = False,
         weights     = "imagenet",   # same pretrained weights as Edge Impulse
     )
