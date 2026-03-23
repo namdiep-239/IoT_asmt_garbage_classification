@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+venv/
+.venv/
+
+# Large model binaries (too big for GitHub, use releases or Git LFS instead)
+output/*.h5
+output/*.tflite
+
+# Dataset (download from Kaggle separately)
+dataset/
+_split/
+
+# Jupyter
+.ipynb_checkpoints/

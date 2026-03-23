@@ -73,6 +73,7 @@ CFG = {
     "OUTPUT_DIR"       : "./output",
     "MODEL_PATH"       : "./output/model_local.h5",
     "TFLITE_PATH"      : "./output/model_local.tflite",  # for edge comparison
+    "HEADER_PATH"      : "./output/model_local.h",       # C header for MCU deployment
 }
 
 INPUT_SHAPE = (CFG["IMG_SIZE"], CFG["IMG_SIZE"], CFG["IMG_CHANNELS"])
@@ -444,13 +445,15 @@ def plot_history(history1, history2, output_dir: str):
 
 
 # ─────────────────────────────────────────────────────────────
-# 7. EXPORT TO TFLite  (same format Edge Impulse exports)
+# 7. EXPORT TO TFLite + C Header  (same format Edge Impulse exports)
 # ─────────────────────────────────────────────────────────────
-def export_tflite(model, tflite_path: str):
+def export_tflite(model, tflite_path: str, header_path: str):
     """
     Converts the model to int8-quantized TFLite — the same format that
     Edge Impulse produces for deployment to microcontrollers/edge boards.
-    This makes model size and latency directly comparable.
+
+    Also writes a .h C header file so the model can be embedded directly
+    into MCU firmware (Arduino, STM32, etc.), matching the guide's requirement.
     """
     converter = tf.lite.TFLiteConverter.from_keras_model(model)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
@@ -462,6 +465,21 @@ def export_tflite(model, tflite_path: str):
 
     size_kb = os.path.getsize(tflite_path) / 1024
     print(f"TFLite model  → {tflite_path}  ({size_kb:.1f} KB)")
+
+    # ── Convert to C header (12 bytes per line, same as TFL_For_MCU.py) ──────
+    hex_lines = [
+        ", ".join([f"0x{byte:02x}" for byte in tflite_model[i:i + 12]])
+        for i in range(0, len(tflite_model), 12)
+    ]
+    hex_array = ",\n  ".join(hex_lines)
+
+    with open(header_path, "w") as f:
+        f.write("const unsigned char model[] = {\n  ")
+        f.write(hex_array + "\n")
+        f.write("};\n\n")
+        f.write(f"const unsigned int model_len = {len(tflite_model)};\n")
+
+    print(f"C header      → {header_path}")
     return size_kb
 
 
@@ -499,8 +517,8 @@ def main():
     # 5. Evaluate (metrics comparable to Edge Impulse's "Model testing" tab)
     metrics = evaluate(model, test_gen, class_names, CFG["OUTPUT_DIR"])
 
-    # 6. Export TFLite (same format as Edge Impulse deployment output)
-    size_kb = export_tflite(model, CFG["TFLITE_PATH"])
+    # 6. Export TFLite + C header (same format as Edge Impulse deployment output)
+    size_kb = export_tflite(model, CFG["TFLITE_PATH"], CFG["HEADER_PATH"])
     metrics["tflite_size_kb"] = round(size_kb, 1)
 
     # Update metrics JSON with model size
