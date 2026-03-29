@@ -5,6 +5,7 @@ __pycache__/
 .env
 venv/
 .venv/
+.idea/
 
 # Large model binaries (too big for GitHub, use releases or Git LFS instead)
 output/*.h5

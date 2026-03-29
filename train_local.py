@@ -449,7 +449,7 @@ def plot_history(history1, history2, output_dir: str):
 # ─────────────────────────────────────────────────────────────
 # 7. EXPORT TO TFLite + C Header  (same format Edge Impulse exports)
 # ─────────────────────────────────────────────────────────────
-def export_tflite(model, tflite_path: str, header_path: str):
+def export_tflite(model, tflite_path: str, header_path: str, train_gen=None):
     """
     Converts the model to int8-quantized TFLite — the same format that
     Edge Impulse produces for deployment to microcontrollers/edge boards.
@@ -457,8 +457,50 @@ def export_tflite(model, tflite_path: str, header_path: str):
     Also writes a .h C header file so the model can be embedded directly
     into MCU firmware (Arduino, STM32, etc.), matching the guide's requirement.
     """
+    
+    # Create representative dataset for full integer quantization calibration
+    def representative_dataset():
+        """
+        Generator that yields representative input samples for quantization.
+        Uses actual training data to calibrate the quantization parameters.
+        """
+        if train_gen is None:
+            print("Warning: No training data provided for quantization calibration")
+            return
+        
+        # Take ~100 samples for calibration (or fewer if dataset is smaller)
+        num_calibration_samples = min(100, train_gen.samples)
+        samples_yielded = 0
+        
+        # Reset generator to start from beginning
+        train_gen.reset()
+        
+        for batch_images, _ in train_gen:
+            # Yield each image individually (the converter expects single samples)
+            for img in batch_images:
+                if samples_yielded >= num_calibration_samples:
+                    return  # Stop once we have enough samples
+                
+                # Add batch dimension: (96, 96, 3) -> (1, 96, 96, 3)
+                # Keep as float32 in range [0, 1] - converter handles conversion
+                yield [np.expand_dims(img, axis=0).astype(np.float32)]
+                samples_yielded += 1
+    
     converter = tf.lite.TFLiteConverter.from_keras_model(model)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
+    
+    # Provide representative dataset for calibration (required for full int8 quantization)
+    if train_gen is not None:
+        converter.representative_dataset = representative_dataset
+        # Full integer quantization: weights + activations in int8
+        converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+        converter.inference_input_type = tf.int8
+        converter.inference_output_type = tf.int8
+        print("Using FULL INTEGER quantization (int8 weights + activations)...")
+    else:
+        # Dynamic range quantization: only weights in int8, activations stay float32
+        print("Using DYNAMIC RANGE quantization (int8 weights, float32 activations)...")
+    
     tflite_model = converter.convert()
 
     os.makedirs(os.path.dirname(tflite_path), exist_ok=True)
@@ -520,7 +562,7 @@ def main():
     metrics = evaluate(model, test_gen, class_names, CFG["OUTPUT_DIR"])
 
     # 6. Export TFLite + C header (same format as Edge Impulse deployment output)
-    size_kb = export_tflite(model, CFG["TFLITE_PATH"], CFG["HEADER_PATH"])
+    size_kb = export_tflite(model, CFG["TFLITE_PATH"], CFG["HEADER_PATH"], train_gen)
     metrics["tflite_size_kb"] = round(size_kb, 1)
 
     # Update metrics JSON with model size
