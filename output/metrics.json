@@ -1,5 +1,5 @@
 {
-  "test_accuracy": 0.904,
+  "test_accuracy": 0.894,
   "num_classes": 5,
   "class_names": [
     "battery",
@@ -15,5 +15,5 @@
   "learning_rate": 0.0005,
   "architecture": "MobileNetV2",
   "pretrained": "ImageNet",
-  "tflite_size_kb": 547.2
+  "tflite_size_kb": 619.8
 }
