@@ -1,0 +1,14 @@
+{
+  "model": "TFLite (quantized)",
+  "test_accuracy": 0.79,
+  "num_classes": 5,
+  "class_names": [
+    "battery",
+    "biological",
+    "cardboard",
+    "metal",
+    "paper"
+  ],
+  "test_samples": 1000,
+  "tflite_size_kb": 619.8
+}

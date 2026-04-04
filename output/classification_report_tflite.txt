@@ -1,0 +1,13 @@
+TFLite Test Accuracy: 79.00%
+
+              precision    recall  f1-score   support
+
+     battery     0.9490    0.7450    0.8347       200
+  biological     0.8386    0.9350    0.8842       200
+   cardboard     0.6860    0.8300    0.7511       200
+       metal     0.7958    0.7600    0.7775       200
+       paper     0.7273    0.6800    0.7028       200
+
+    accuracy                         0.7900      1000
+   macro avg     0.7993    0.7900    0.7901      1000
+weighted avg     0.7993    0.7900    0.7901      1000
