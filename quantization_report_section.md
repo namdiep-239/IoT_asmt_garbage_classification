@@ -1,63 +1,63 @@
-# Model Quantization for Edge Deployment
+# Lượng Tử Hóa Mô Hình cho Triển Khai trên Thiết Bị Edge
 
-## Overview
+## Tổng Quan
 
-After training the MobileNetV2 model on the full-precision (float32) pipeline, the model is converted to a quantized TFLite format suitable for deployment on microcontrollers and edge devices. This step is critical for IoT applications because raw Keras `.h5` models are far too large and computationally expensive to run on resource-constrained hardware such as the ESP32.
-
----
-
-## Why Quantization?
-
-Trained neural networks store weights and activations as 32-bit floating-point (float32) values. While this gives high numerical precision during training, it is impractical on microcontrollers for two reasons:
-
-1. **Memory**: Most MCUs have only a few hundred kilobytes of flash and RAM. A float32 model cannot fit.
-2. **Compute**: MCUs typically lack a floating-point unit (FPU) or hardware SIMD, so float32 inference is extremely slow.
-
-**Post-Training Quantization (PTQ)** reduces the numerical precision of both weights and activations — typically to 8-bit integers (int8) — after the model has already been trained. This results in:
-- Smaller model file size (roughly 4× over float32 weights alone)
-- Faster inference on integer-capable hardware
-- Lower power consumption
-
-TensorFlow Lite provides built-in PTQ support via `TFLiteConverter`, and it produces the same `.tflite` binary format that Edge Impulse exports for MCU deployment.
+Sau khi huấn luyện mô hình MobileNetV2 với độ chính xác đầy đủ (float32), mô hình được chuyển đổi sang định dạng TFLite đã lượng tử hóa, phù hợp để triển khai trên vi điều khiển và các thiết bị edge. Bước này rất quan trọng trong các ứng dụng IoT vì các mô hình Keras `.h5` thô quá lớn và đòi hỏi quá nhiều tài nguyên tính toán để có thể chạy trên phần cứng hạn chế như ESP32.
 
 ---
 
-## Quantization Method: Full Integer Quantization (int8)
+## Tại Sao Cần Lượng Tử Hóa?
 
-Two common PTQ strategies exist in TFLite:
+Các mạng nơ-ron sau khi huấn luyện lưu trữ trọng số và giá trị kích hoạt dưới dạng số thực 32-bit (float32). Mặc dù điều này mang lại độ chính xác số học cao trong quá trình huấn luyện, nhưng lại không thực tế trên vi điều khiển vì hai lý do:
 
-| Strategy | Weights | Activations | Input/Output | Notes |
+1. **Bộ nhớ**: Hầu hết các MCU chỉ có vài trăm kilobyte bộ nhớ flash và RAM. Một mô hình float32 không thể vừa với dung lượng đó.
+2. **Tính toán**: Các MCU thường không có đơn vị xử lý dấu phẩy động (FPU) hoặc SIMD phần cứng, nên suy luận float32 cực kỳ chậm.
+
+**Lượng tử hóa sau huấn luyện (Post-Training Quantization - PTQ)** giảm độ chính xác số học của cả trọng số lẫn giá trị kích hoạt — thường xuống còn số nguyên 8-bit (int8) — sau khi mô hình đã được huấn luyện xong. Kết quả là:
+- Kích thước tệp mô hình nhỏ hơn (giảm khoảng 4× so với trọng số float32)
+- Suy luận nhanh hơn trên phần cứng hỗ trợ số nguyên
+- Tiêu thụ điện năng thấp hơn
+
+TensorFlow Lite cung cấp hỗ trợ PTQ tích hợp thông qua `TFLiteConverter`, và tạo ra định dạng nhị phân `.tflite` giống với định dạng mà Edge Impulse xuất ra để triển khai trên MCU.
+
+---
+
+## Phương Pháp Lượng Tử Hóa: Lượng Tử Hóa Toàn Số Nguyên (int8)
+
+Có hai chiến lược PTQ phổ biến trong TFLite:
+
+| Chiến lược | Trọng số | Kích hoạt | Input/Output | Ghi chú |
 |---|---|---|---|---|
-| Dynamic range | int8 | float32 (at runtime) | float32 | Simple; no calibration data needed |
-| **Full integer (int8)** | **int8** | **int8** | **int8** | **Requires calibration; best for MCU** |
+| Dynamic range | int8 | float32 (lúc runtime) | float32 | Đơn giản; không cần dữ liệu hiệu chỉnh |
+| **Full integer (int8)** | **int8** | **int8** | **int8** | **Cần hiệu chỉnh; phù hợp nhất cho MCU** |
 
-This project uses **Full Integer Quantization**, which converts weights *and* activations (including the model's input/output tensors) to int8. This is the most MCU-friendly format because:
-- No floating-point math is required anywhere in the inference path.
-- The quantized model can be embedded directly as a C byte array (`.h` header file) and executed on bare-metal firmware (Arduino, ESP-IDF, etc.).
+Dự án này sử dụng **Lượng tử hóa toàn số nguyên (Full Integer Quantization)**, chuyển đổi cả trọng số *lẫn* giá trị kích hoạt (bao gồm cả tensor đầu vào/đầu ra của mô hình) sang int8. Đây là định dạng thân thiện nhất với MCU vì:
+- Không yêu cầu bất kỳ phép tính dấu phẩy động nào trong toàn bộ quá trình suy luận.
+- Mô hình đã lượng tử hóa có thể được nhúng trực tiếp dưới dạng mảng byte C (tệp `.h`) và thực thi trên firmware bare-metal (Arduino, ESP-IDF, v.v.).
 
-The converter configuration in `train_local.py` (`export_tflite` function, lines 489–503) is:
+Cấu hình bộ chuyển đổi trong `train_local.py` (hàm `export_tflite`, dòng 489–503):
 
 ```python
 converter = tf.lite.TFLiteConverter.from_keras_model(model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
-converter.representative_dataset = representative_dataset   # calibration
+converter.representative_dataset = representative_dataset   # hiệu chỉnh
 converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
 converter.inference_input_type  = tf.int8
 converter.inference_output_type = tf.int8
 tflite_model = converter.convert()
 ```
 
-- `tf.lite.Optimize.DEFAULT` enables weight quantization.
-- `TFLITE_BUILTINS_INT8` restricts all ops to integer-only kernels.
-- Setting `inference_input_type` and `inference_output_type` to `tf.int8` ensures the model's I/O is also integer, eliminating any float32 cast at the boundary.
+- `tf.lite.Optimize.DEFAULT` kích hoạt lượng tử hóa trọng số.
+- `TFLITE_BUILTINS_INT8` giới hạn tất cả phép tính chỉ dùng nhân số nguyên.
+- Đặt `inference_input_type` và `inference_output_type` thành `tf.int8` đảm bảo I/O của mô hình cũng là số nguyên, loại bỏ hoàn toàn việc ép kiểu float32 tại biên.
 
 ---
 
-## Representative Dataset Calibration
+## Hiệu Chỉnh với Bộ Dữ Liệu Đại Diện
 
-Full integer quantization must determine the dynamic range of every activation tensor in the network — i.e., the minimum and maximum values that each layer's output can take — in order to compute the correct int8 scale and zero-point parameters. This is done through **calibration** using a **representative dataset**.
+Lượng tử hóa toàn số nguyên cần xác định dải giá trị động của mọi tensor kích hoạt trong mạng — tức là giá trị nhỏ nhất và lớn nhất mà đầu ra của mỗi lớp có thể nhận — để tính toán đúng tham số **tỉ lệ (scale)** và **điểm không (zero-point)** cho int8. Quá trình này được thực hiện thông qua **hiệu chỉnh (calibration)** bằng **bộ dữ liệu đại diện**.
 
-The `representative_dataset()` generator (lines 462–487 of `train_local.py`) feeds approximately 100 real training images, one at a time, through the converter:
+Generator `representative_dataset()` (dòng 462–487 trong `train_local.py`) đưa khoảng 100 ảnh huấn luyện thực tế, từng ảnh một, qua bộ chuyển đổi:
 
 ```python
 def representative_dataset():
@@ -71,19 +71,17 @@ def representative_dataset():
             samples_yielded += 1
 ```
 
-Each sample is a single float32 image in the `[0, 1]` range — the same normalisation used during training. The converter observes the activation distributions across all 100 samples and derives per-tensor quantization parameters (scale `s` and zero-point `z`) such that:
+Mỗi mẫu là một ảnh float32 trong khoảng `[0, 1]` — cùng chuẩn hóa như lúc huấn luyện. Bộ chuyển đổi quan sát phân phối kích hoạt trên 100 mẫu và tính toán tham số lượng tử hóa cho từng tensor (scale `s`, zero-point `z`) theo công thức:
 
-```
-x_int8 = round(x_float32 / s) + z
-```
+> **x_int8 = round(x_float32 / s) + z**
 
-Using actual training data (rather than random noise) is important: it ensures the calibration range covers the true distribution that the model will encounter at inference time.
+Việc sử dụng dữ liệu huấn luyện thực tế (thay vì nhiễu ngẫu nhiên) là quan trọng: nó đảm bảo dải hiệu chỉnh bao phủ đúng phân phối mà mô hình sẽ gặp khi suy luận thực tế.
 
 ---
 
-## Inference with the Quantized Model
+## Suy Luận với Mô Hình Đã Lượng Tử Hóa
 
-During inference, the raw image pixels must be re-quantized from float32 to int8 before being fed into the model. The `evaluate_tflite.py` script handles this automatically by reading the stored quantization parameters from the model's input tensor metadata (lines 59–76):
+Trong quá trình suy luận, giá trị pixel thô cần được lượng tử hóa lại từ float32 sang int8 trước khi đưa vào mô hình. Script `evaluate_tflite.py` xử lý điều này tự động bằng cách đọc tham số lượng tử hóa từ metadata tensor đầu vào của mô hình (dòng 59–76):
 
 ```python
 in_scale, in_zero = input_details[0]["quantization"]
@@ -91,7 +89,7 @@ img_q = np.round(img / in_scale + in_zero).clip(-128, 127).astype(np.int8)
 interpreter.set_tensor(input_details[0]["index"], img_q[np.newaxis])
 ```
 
-Similarly, the int8 output logits are dequantized back to float32 probabilities before `argmax` is applied:
+Tương tự, logit int8 đầu ra được giải lượng tử hóa trở lại thành xác suất float32 trước khi áp dụng `argmax`:
 
 ```python
 out_scale, out_zero = output_details[0]["quantization"]
@@ -100,9 +98,9 @@ out_float = (out_int8.astype(np.float32) - out_zero) * out_scale
 
 ---
 
-## Export as C Header for MCU Firmware
+## Xuất Ra C Header để Nhúng vào Firmware MCU
 
-Once the `.tflite` binary is produced, `export_header.py` (and also `export_tflite` inside `train_local.py`) serialises the entire model as a C `unsigned char` array:
+Sau khi tạo ra tệp nhị phân `.tflite`, script `export_header.py` (và cả hàm `export_tflite` trong `train_local.py`) tuần tự hóa toàn bộ mô hình thành mảng `unsigned char` trong C:
 
 ```c
 const unsigned char model[] = {
@@ -111,32 +109,32 @@ const unsigned char model[] = {
 const unsigned int model_len = 634675;
 ```
 
-This `.h` file can be `#include`-d directly into MCU firmware (Arduino sketch, ESP-IDF component, etc.) and passed to `tflite::MicroInterpreter`. No filesystem or SD card is required — the model lives entirely in the MCU's flash memory.
+Tệp `.h` này được `#include` trực tiếp vào firmware MCU (Arduino sketch, ESP-IDF component, v.v.) và truyền vào `tflite::MicroInterpreter`. Không cần hệ thống tệp hay thẻ SD — mô hình nằm hoàn toàn trong bộ nhớ flash của MCU.
 
 ---
 
-## Results
+## Kết Quả
 
-### Model Size
+### Kích Thước Mô Hình
 
-| Format | Size | Notes |
+| Định dạng | Kích thước | Ghi chú |
 |---|---|---|
-| Keras `.h5` (float32) | 4.8 MB | Training artefact; not deployable on MCU |
-| TFLite int8 (quantized) | **619.8 KB** | ~7.9× reduction; fits in ESP32 flash |
+| Keras `.h5` (float32) | 4.8 MB | Sản phẩm huấn luyện; không thể triển khai trên MCU |
+| TFLite int8 (đã lượng tử hóa) | **619.8 KB** | Giảm ~7.9×; vừa với flash ESP32 |
 
-The 7.9× size reduction comes from two effects: (1) weights compressed from float32 (4 bytes) to int8 (1 byte), and (2) TFLite's flat-buffer serialisation format, which is more compact than HDF5.
+Mức giảm 7.9× đến từ hai hiệu ứng: (1) trọng số nén từ float32 (4 byte) xuống int8 (1 byte), và (2) định dạng flat-buffer của TFLite gọn hơn so với HDF5.
 
-### Accuracy
+### Độ Chính Xác
 
-| Model | Test Accuracy | Notes |
-|---|---|---|
-| Float32 Keras (baseline) | **89.40%** | Evaluated with Keras `model.predict()` |
-| TFLite int8 (quantized) | **79.00%** | Evaluated with `tf.lite.Interpreter` |
-| **Accuracy drop** | **−10.40 pp** | Due to quantisation error |
+| Mô hình | Độ chính xác trên tập test |
+|---|---|
+| Float32 Keras (baseline) | **89.40%** |
+| TFLite int8 (đã lượng tử hóa) | **79.00%** |
+| **Chênh lệch** | **−10.40 pp** |
 
-#### Per-class breakdown
+### So Sánh F1-Score Theo Từng Lớp
 
-| Class | Float32 F1 | TFLite int8 F1 | Δ F1 |
+| Lớp | Float32 F1 | TFLite int8 F1 | Δ F1 |
 |---|---|---|---|
 | battery | 0.8989 | 0.8347 | −0.064 |
 | biological | 0.9231 | 0.8842 | −0.039 |
@@ -144,32 +142,34 @@ The 7.9× size reduction comes from two effects: (1) weights compressed from flo
 | metal | 0.8659 | 0.7775 | −0.088 |
 | paper | 0.9056 | 0.7028 | −0.203 |
 
-**cardboard** and **paper** suffer the largest accuracy drops after quantisation. These two classes share visual features (flat, light-coloured surfaces with printed patterns), making them harder to discriminate once the fine-grained activation values are rounded to 8-bit integers.
-
-### Discussion of the Accuracy Gap
-
-The 10.4 percentage-point drop is larger than typically expected for full int8 PTQ (~1–3 pp on standard benchmarks). Several factors contribute:
-
-1. **Compact backbone (alpha = 0.35)**: The MobileNetV2 width multiplier is set to 0.35 to fit the ESP32, meaning the network already has very few filters per layer. With fewer parameters, each individual weight carries more information, so rounding errors have a proportionally larger effect on accuracy.
-
-2. **Small calibration set (100 images)**: Only 100 samples were used for calibration. A larger calibration set (e.g., 500–1000 images, covering all classes evenly) would produce more accurate activation range estimates and reduce quantisation error.
-
-3. **Heterogeneous class distributions**: If the 100 calibration images are not drawn uniformly from all 5 classes, some classes' activation ranges may be poorly estimated, leading to clipping artefacts.
-
-**Potential improvements**:
-- Increase the number of calibration samples (e.g., 500) and ensure class balance.
-- Try **Quantisation-Aware Training (QAT)**, which simulates int8 rounding during training so the model learns to compensate. QAT typically closes the accuracy gap to < 1 pp.
-- Experiment with dynamic-range quantisation (int8 weights, float32 activations) as a trade-off: slightly larger model but usually higher accuracy.
+**cardboard** và **paper** chịu mức giảm lớn nhất sau lượng tử hóa. Hai lớp này có đặc điểm hình ảnh tương đồng (bề mặt phẳng, màu sáng với các hoa văn in ấn), khiến chúng khó phân biệt hơn khi các giá trị kích hoạt chi tiết bị làm tròn xuống 8-bit.
 
 ---
 
-## Summary
+## Thảo Luận: Tại Sao Mức Giảm Độ Chính Xác Lại Lớn Hơn Dự Kiến?
 
-| Step | Tool / Method | Output |
+Mức giảm 10.4 pp lớn hơn mức thường gặp (1–3 pp trên các benchmark tiêu chuẩn). Có ba yếu tố đóng góp chính:
+
+1. **Backbone gọn (alpha = 0.35)**: Hệ số nhân chiều rộng của MobileNetV2 được đặt là 0.35 để vừa với ESP32. Với ít bộ lọc hơn trên mỗi lớp, mỗi trọng số đơn lẻ mang nhiều thông tin hơn theo tỉ lệ, nên lỗi làm tròn int8 có tác động lớn hơn đến kết quả.
+
+2. **Bộ dữ liệu hiệu chỉnh nhỏ (100 ảnh)**: Chỉ sử dụng 100 mẫu để hiệu chỉnh. Một bộ dữ liệu lớn hơn và cân bằng giữa các lớp (500–1000 ảnh) sẽ tạo ra ước lượng dải kích hoạt chính xác hơn.
+
+3. **Phân bố hiệu chỉnh không đều**: Nếu 100 ảnh hiệu chỉnh không được lấy đều từ tất cả 5 lớp, dải kích hoạt của một số lớp có thể bị ước lượng sai, gây hiện tượng cắt cụt (clipping) khi suy luận.
+
+**Các cải tiến có thể thực hiện**:
+- Tăng số mẫu hiệu chỉnh lên 500+ với phân bố đều giữa các lớp.
+- Sử dụng **Huấn luyện nhận thức lượng tử hóa (Quantization-Aware Training - QAT)**, mô phỏng việc làm tròn int8 *trong quá trình huấn luyện* để mô hình học cách bù trừ sai số — thường thu hẹp khoảng cách xuống dưới 1 pp.
+- Thử dynamic-range quantization như một sự đánh đổi: mô hình nhỉnh hơn một chút nhưng thường cho độ chính xác cao hơn.
+
+---
+
+## Tóm Tắt
+
+| Bước | Công cụ / Phương pháp | Đầu ra |
 |---|---|---|
-| Post-training quantisation | `TFLiteConverter` with full int8 | `model_local.tflite` (620 KB) |
-| Calibration | 100 representative training images | Per-tensor scale & zero-point |
-| C header export | `export_header.py` | `model_local.h` (embeddable in firmware) |
-| Quantised evaluation | `evaluate_tflite.py` + `tf.lite.Interpreter` | 79.00% accuracy, confusion matrix |
+| Lượng tử hóa sau huấn luyện | `TFLiteConverter` với full int8 | `model_local.tflite` (620 KB) |
+| Hiệu chỉnh | 100 ảnh huấn luyện đại diện | Scale & zero-point cho từng tensor |
+| Xuất C header | `export_header.py` | `model_local.h` (nhúng được vào firmware) |
+| Đánh giá mô hình lượng tử hóa | `evaluate_tflite.py` + `tf.lite.Interpreter` | Độ chính xác 79.00%, confusion matrix |
 
-The quantised model is small enough to fit in the ESP32's 4 MB flash alongside the firmware, and requires no floating-point operations, making real-time on-device garbage classification feasible.
+Mô hình đã lượng tử hóa đủ nhỏ để vừa với 4 MB flash của ESP32 cùng với firmware, và không yêu cầu bất kỳ phép tính dấu phẩy động nào, giúp việc phân loại rác theo thời gian thực trực tiếp trên thiết bị trở nên khả thi.
